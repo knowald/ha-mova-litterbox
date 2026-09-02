@@ -37,7 +37,7 @@ Reverse-engineered from the MOVAhome Android app.
 
 1. Open HACS in Home Assistant
 2. Click the three dots in the top right > Custom repositories
-3. Add `https://github.com/knowald/mova-litterbox` as an Integration
+3. Add `https://github.com/knowald/ha-mova-litterbox` as an Integration
 4. Install "MOVA Smart Litter Box"
 5. Restart Home Assistant
 
