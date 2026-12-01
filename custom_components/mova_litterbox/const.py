@@ -104,7 +104,7 @@ PROPERTY_DEFINITIONS = {
     (3, 10): ("key_tone", "Key Tone", True),
     (3, 11): ("delay_cleaning", "Delay Cleaning", True),
     (3, 12): ("setting_12", "Setting 12", False),
-    (3, 13): ("setting_13", "Setting 13", True),
+    (3, 13): ("manual_air_purification", "Manual Air Purification", True),
     (3, 14): ("setting_14", "Setting 14", False),
     (3, 15): ("auto_air_purification", "Auto Air Purification", True),
     (3, 16): ("deodorizing_auto_spray", "Deodorizing Auto Spray", True),
@@ -124,7 +124,7 @@ SWITCH_PROPERTIES = [
     (3, 8),   # child_mode
     (3, 9),   # key_light
     (3, 10),  # key_tone
-    (3, 13),  # setting_13 (unknown)
+    (3, 13),  # manual_air_purification
     (3, 15),  # auto_air_purification
     (3, 16),  # deodorizing_auto_spray
 ]
@@ -135,7 +135,7 @@ SWITCH_ICONS = {
     (3, 8): "mdi:account-child",
     (3, 9): "mdi:lightbulb-outline",
     (3, 10): "mdi:volume-high",
-    (3, 13): "mdi:toggle-switch-outline",
+    (3, 13): "mdi:air-purifier",
     (3, 15): "mdi:air-purifier",
     (3, 16): "mdi:spray",
 }

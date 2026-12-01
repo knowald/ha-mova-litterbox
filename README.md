@@ -29,7 +29,7 @@ Reverse-engineered from the MOVAhome Android app.
 - Cleaning mode (auto / scheduled / manual)
 - Delay cleaning (0-30 minutes)
 - Deodorizing spray duration (seconds)
-- Switches: soft stool mode, DND mode, child mode, key light, key tone, auto air purification, deodorizing auto spray
+- Switches: soft stool mode, DND mode, child mode, key light, key tone, manual/auto air purification, deodorizing auto spray
 
 ## Installation
 
@@ -93,7 +93,7 @@ The litter box uses the MIoT protocol with service IDs (siid) and property IDs (
 | 10   | Key tone                   | int    | RW  | 0 = off, 1 = on                     |
 | 11   | Delay cleaning             | int    | RW  | 0-30 minutes                        |
 | 12   | Unknown                    | int    | R   |                                     |
-| 13   | Unknown toggle             | int    | RW  | 0/1                                 |
+| 13   | Manual air purification    | int    | RW  | 0 = off, 1 = on                     |
 | 14   | Unknown                    | int    | R   |                                     |
 | 15   | Auto air purification      | int    | RW  | 0 = off, 1 = on                     |
 | 16   | Deodorizing auto spray     | int    | RW  | 0 = off, 1 = on                     |
