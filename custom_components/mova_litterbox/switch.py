@@ -39,7 +39,10 @@ class MovaSettingSwitch(MovaBaseEntity, SwitchEntity):
         piid: int,
     ) -> None:
         prop_def = PROPERTY_DEFINITIONS[(siid, piid)]
-        super().__init__(coordinator, did, prop_def[0], prop_def[1])
+        entity_key = prop_def[0]
+        if (siid, piid) == (3, 13):
+            entity_key = "setting_13"
+        super().__init__(coordinator, did, entity_key, prop_def[1])
         self._siid = siid
         self._piid = piid
         self._attr_icon = SWITCH_ICONS.get((siid, piid))
