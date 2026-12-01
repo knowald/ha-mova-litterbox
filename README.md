@@ -31,6 +31,19 @@ Reverse-engineered from the MOVAhome Android app.
 - Deodorizing spray duration (seconds)
 - Switches: soft stool mode, DND mode, child mode, key light, key tone, auto air purification, deodorizing auto spray
 
+## API Debug Logging
+
+To see the requests sent to MOVA and the responses it returns, enable debug logging for the integration's logger in `configuration.yaml`:
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.mova_litterbox: debug
+```
+
+Restart Home Assistant after changing the logger configuration. The logs include the HTTP method, endpoint, sanitized request parameters/body, response status, duration, and sanitized JSON response. Authorization headers are not logged. Passwords, tokens, account/device/pet identifiers, names, photos, serial numbers, and the serial-number and DND-schedule property values are redacted. Other response values (which may include visit or pet data) can still be personal; keep debug logs private and disable debug logging after troubleshooting.
+
 ## Installation
 
 ### HACS (recommended)

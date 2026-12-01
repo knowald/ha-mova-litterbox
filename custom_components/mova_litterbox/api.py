@@ -1,9 +1,11 @@
+import asyncio
 import base64
 import hashlib
 import json
 import logging
 import time
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 import aiohttp
 
@@ -25,6 +27,69 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+_REDACTED = "<redacted>"
+_SENSITIVE_LOG_FIELDS = {
+    "accesstoken",
+    "accountid",
+    "authorization",
+    "avatar",
+    "birthdate",
+    "customname",
+    "deviceid",
+    "did",
+    "dreameauth",
+    "email",
+    "homeid",
+    "id",
+    "mac",
+    "masteruid",
+    "mobile",
+    "name",
+    "nickname",
+    "openid",
+    "password",
+    "petavatar",
+    "petid",
+    "petname",
+    "phone",
+    "refreshtoken",
+    "serialno",
+    "serialnumber",
+    "sign",
+    "sn",
+    "token",
+    "uid",
+    "userid",
+    "username",
+}
+_REDACTED_PROPERTY_IDS = {(1, 5), (3, 6)}
+
+
+def _redact_log_data(value: Any) -> Any:
+    if isinstance(value, dict):
+        siid = value.get("siid")
+        piid = value.get("piid")
+        if isinstance(siid, (int, str)) and isinstance(piid, (int, str)):
+            try:
+                property_id = (int(siid), int(piid))
+            except ValueError:
+                property_id = None
+        else:
+            property_id = None
+        redacted = {}
+        for key, item in value.items():
+            normalized_key = str(key).replace("-", "").replace("_", "").lower()
+            if normalized_key in _SENSITIVE_LOG_FIELDS or (
+                normalized_key == "value" and property_id in _REDACTED_PROPERTY_IDS
+            ):
+                redacted[key] = _REDACTED
+            else:
+                redacted[key] = _redact_log_data(item)
+        return redacted
+    if isinstance(value, list):
+        return [_redact_log_data(item) for item in value]
+    return value
 
 
 class MovaApiError(Exception):
@@ -94,6 +159,138 @@ class MovaApiClient:
             "content-type": "application/x-www-form-urlencoded",
         }
 
+    def _log_request(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, str] | None = None,
+        json_body: Any = None,
+        data: str | None = None,
+    ) -> str:
+        parsed_url = urlsplit(url)
+        endpoint = f"{parsed_url.netloc}{parsed_url.path}"
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            return endpoint
+
+        query = dict(parse_qsl(parsed_url.query))
+        if params:
+            query.update(params)
+        if data is not None:
+            body: Any = dict(parse_qsl(data))
+        else:
+            body = json_body
+
+        _LOGGER.debug(
+            "MOVA API request: method=%s endpoint=%s params=%s body=%s",
+            method,
+            endpoint,
+            _redact_log_data(query),
+            _redact_log_data(body),
+        )
+        return endpoint
+
+    @staticmethod
+    def _log_response(
+        method: str,
+        endpoint: str,
+        status: int,
+        duration_ms: float,
+        body: Any,
+        *,
+        parse_error: bool = False,
+        content_type: str | None = None,
+        content_length: int | None = None,
+    ) -> None:
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+
+        if parse_error:
+            _LOGGER.debug(
+                "MOVA API response: method=%s endpoint=%s status=%s "
+                "duration_ms=%.0f non_json_content_type=%s content_length=%s",
+                method,
+                endpoint,
+                status,
+                duration_ms,
+                content_type,
+                content_length,
+            )
+            return
+
+        _LOGGER.debug(
+            "MOVA API response: method=%s endpoint=%s status=%s "
+            "duration_ms=%.0f body=%s",
+            method,
+            endpoint,
+            status,
+            duration_ms,
+            _redact_log_data(body),
+        )
+
+    async def _request_json(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: dict[str, str],
+        timeout: aiohttp.ClientTimeout,
+        params: dict[str, str] | None = None,
+        json_body: Any = None,
+        data: str | None = None,
+    ) -> tuple[int, Any | None]:
+        endpoint = self._log_request(
+            method,
+            url,
+            params=params,
+            json_body=json_body,
+            data=data,
+        )
+        started = time.monotonic()
+        try:
+            async with self._session.request(
+                method,
+                url,
+                params=params,
+                json=json_body,
+                data=data,
+                headers=headers,
+                timeout=timeout,
+            ) as response:
+                try:
+                    body = await response.json()
+                except (aiohttp.ContentTypeError, json.JSONDecodeError):
+                    self._log_response(
+                        method,
+                        endpoint,
+                        response.status,
+                        (time.monotonic() - started) * 1000,
+                        None,
+                        parse_error=True,
+                        content_type=response.content_type,
+                        content_length=response.content_length,
+                    )
+                    return response.status, None
+
+                self._log_response(
+                    method,
+                    endpoint,
+                    response.status,
+                    (time.monotonic() - started) * 1000,
+                    body,
+                )
+                return response.status, body
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            _LOGGER.debug(
+                "MOVA API request failed: method=%s endpoint=%s "
+                "duration_ms=%.0f error=%s",
+                method,
+                endpoint,
+                (time.monotonic() - started) * 1000,
+                type(err).__name__,
+            )
+            raise
+
     @staticmethod
     def _extract_uid_from_jwt(token: str) -> str | None:
         try:
@@ -130,20 +327,26 @@ class MovaApiClient:
             f"&country={self._country}&lang=en"
         )
         timeout = aiohttp.ClientTimeout(total=15)
-        async with self._session.post(
-            url, data=data, headers=self._auth_headers(), timeout=timeout
-        ) as response:
-            body = await response.json()
-            if response.status == 400:
-                error = body.get("error", "")
-                description = body.get("error_description", "Login failed")
-                if error == "invalid_user":
-                    raise MovaAuthError("Invalid email or password")
-                if error == "limit_attempts_unauthorized":
-                    raise MovaAuthError("Account temporarily locked due to too many failed attempts")
-                raise MovaAuthError(description)
-            if response.status != 200:
-                raise MovaApiError(f"Login failed with status {response.status}")
+        status, response_body = await self._request_json(
+            "POST",
+            url,
+            data=data,
+            headers=self._auth_headers(),
+            timeout=timeout,
+        )
+        body = response_body if isinstance(response_body, dict) else {}
+        if status == 400:
+            error = body.get("error", "")
+            description = body.get("error_description", "Login failed")
+            if error == "invalid_user":
+                raise MovaAuthError("Invalid email or password")
+            if error == "limit_attempts_unauthorized":
+                raise MovaAuthError("Account temporarily locked due to too many failed attempts")
+            raise MovaAuthError(description)
+        if status != 200:
+            raise MovaApiError(f"Login failed with status {status}")
+        if not isinstance(response_body, dict):
+            raise MovaApiError("Login returned an unexpected response format")
 
         self._apply_token_response(body)
         return body
@@ -155,17 +358,21 @@ class MovaApiClient:
         url = f"{self._base_url}{ENDPOINT_AUTH_TOKEN}"
         data = f"grant_type=refresh_token&refresh_token={self._refresh_token_value}"
         timeout = aiohttp.ClientTimeout(total=15)
-        async with self._session.post(
-            url, data=data, headers=self._auth_headers(), timeout=timeout
-        ) as response:
-            body = await response.json()
-            if response.status == 400:
-                error = body.get("error_description", "Refresh token expired or invalid")
-                raise MovaAuthError(error)
-            if response.status != 200:
-                raise MovaApiError(
-                    f"Token refresh failed with status {response.status}"
-                )
+        status, response_body = await self._request_json(
+            "POST",
+            url,
+            data=data,
+            headers=self._auth_headers(),
+            timeout=timeout,
+        )
+        body = response_body if isinstance(response_body, dict) else {}
+        if status == 400:
+            error = body.get("error_description", "Refresh token expired or invalid")
+            raise MovaAuthError(error)
+        if status != 200:
+            raise MovaApiError(f"Token refresh failed with status {status}")
+        if not isinstance(response_body, dict):
+            raise MovaApiError("Token refresh returned an unexpected response format")
 
         self._apply_token_response(body)
         return body
@@ -195,16 +402,19 @@ class MovaApiClient:
             "timestamp": self._timestamp(),
         }
         timeout = aiohttp.ClientTimeout(total=15)
-        async with self._session.post(
-            url, json=body, headers=self._headers(), timeout=timeout
-        ) as response:
-            if response.status == 401:
-                raise MovaAuthError("Authentication failed")
-            if response.status != 200:
-                raise MovaApiError(
-                    f"Device list request failed with status {response.status}"
-                )
-            result = await response.json()
+        status, result = await self._request_json(
+            "POST",
+            url,
+            json_body=body,
+            headers=self._headers(),
+            timeout=timeout,
+        )
+        if status == 401:
+            raise MovaAuthError("Authentication failed")
+        if status != 200:
+            raise MovaApiError(f"Device list request failed with status {status}")
+        if not isinstance(result, dict):
+            raise MovaApiError("Device list returned an unexpected response format")
 
         data = result.get("data", result)
         if isinstance(data, dict):
@@ -243,31 +453,39 @@ class MovaApiClient:
         await self.ensure_token()
         url = f"{self._base_url}{endpoint}"
         timeout = aiohttp.ClientTimeout(total=15)
-        async with self._session.post(
-            url, json=body, headers=self._headers(), timeout=timeout
-        ) as response:
-            if response.status == 401:
-                raise MovaAuthError("Authentication failed, token may be expired")
-            if response.status != 200:
-                raise MovaApiError(
-                    f"API request failed with status {response.status}"
-                )
-            return await response.json()
+        status, result = await self._request_json(
+            "POST",
+            url,
+            json_body=body,
+            headers=self._headers(),
+            timeout=timeout,
+        )
+        if status == 401:
+            raise MovaAuthError("Authentication failed, token may be expired")
+        if status != 200:
+            raise MovaApiError(f"API request failed with status {status}")
+        if not isinstance(result, dict):
+            raise MovaApiError("API returned an unexpected response format")
+        return result
 
     async def _get(self, endpoint: str, params: dict[str, str]) -> dict[str, Any]:
         await self.ensure_token()
         url = f"{self._base_url}{endpoint}"
         timeout = aiohttp.ClientTimeout(total=15)
-        async with self._session.get(
-            url, params=params, headers=self._headers(), timeout=timeout
-        ) as response:
-            if response.status == 401:
-                raise MovaAuthError("Authentication failed, token may be expired")
-            if response.status != 200:
-                raise MovaApiError(
-                    f"API request failed with status {response.status}"
-                )
-            return await response.json()
+        status, result = await self._request_json(
+            "GET",
+            url,
+            params=params,
+            headers=self._headers(),
+            timeout=timeout,
+        )
+        if status == 401:
+            raise MovaAuthError("Authentication failed, token may be expired")
+        if status != 200:
+            raise MovaApiError(f"API request failed with status {status}")
+        if not isinstance(result, dict):
+            raise MovaApiError("API returned an unexpected response format")
+        return result
 
     async def get_device_info(self) -> dict[str, Any]:
         body = self._base_body()
@@ -280,8 +498,16 @@ class MovaApiClient:
         result = await self._post(ENDPOINT_PET_INFO, body)
         data = result.get("data", result)
         if isinstance(data, dict):
-            return data.get("petInfos", [])
-        return data if isinstance(data, list) else []
+            data = data.get("petInfos", [])
+        if not isinstance(data, list):
+            raise MovaApiError("Unexpected pet info response format")
+
+        pet_info: list[dict[str, Any]] = []
+        for item in data:
+            if not isinstance(item, dict):
+                raise MovaApiError("Unexpected pet info response format")
+            pet_info.append(item)
+        return pet_info
 
     async def get_properties(
         self, params: list[tuple[int, int]]
@@ -353,11 +579,23 @@ class MovaApiClient:
         date: format "YYYY/MM/DD"
         timezone: e.g. "Europe/Warsaw"
         """
-        params = {
+        did = self._did
+        uid = self._uid
+        if (
+            not isinstance(did, str)
+            or not did
+            or not isinstance(uid, str)
+            or not uid
+        ):
+            raise MovaApiError(
+                "Device and user IDs are required to fetch the visit summary"
+            )
+
+        params: dict[str, str] = {
             "date": date,
             "zone": timezone,
-            "did": self._did,
-            "uid": self._uid,
+            "did": did,
+            "uid": uid,
         }
         result = await self._get(ENDPOINT_VISIT_SUMMARY, params)
         return result.get("data", result)
