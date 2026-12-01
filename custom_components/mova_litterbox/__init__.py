@@ -11,7 +11,6 @@ from .const import (
     CONF_PASSWORD,
     CONF_REFRESH_TOKEN,
     CONF_REGION,
-    DOMAIN,
     PLATFORMS,
 )
 from .coordinator import MovaLitterboxCoordinator
