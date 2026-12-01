@@ -579,19 +579,13 @@ class MovaApiClient:
         date: format "YYYY/MM/DD"
         timezone: e.g. "Europe/Warsaw"
         """
-        did = self._did
-        uid = self._uid
-        if (
-            not isinstance(did, str)
-            or not did
-            or not isinstance(uid, str)
-            or not uid
-        ):
+        did, uid = self._did, self._uid
+        if not did or not uid:
             raise MovaApiError(
                 "Device and user IDs are required to fetch the visit summary"
             )
 
-        params: dict[str, str] = {
+        params = {
             "date": date,
             "zone": timezone,
             "did": did,
