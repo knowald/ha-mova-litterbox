@@ -367,11 +367,17 @@ class MovaApiClient:
         date: format "YYYY/MM/DD"
         timezone: e.g. "Europe/Warsaw"
         """
+        did, uid = self._did, self._uid
+        if not did or not uid:
+            raise MovaApiError(
+                "Device and user IDs are required to fetch the visit summary"
+            )
+
         params = {
             "date": date,
             "zone": timezone,
-            "did": self._did,
-            "uid": self._uid,
+            "did": did,
+            "uid": uid,
         }
         result = await self._get(ENDPOINT_VISIT_SUMMARY, params)
         return result.get("data", result)
@@ -409,4 +415,9 @@ class MovaApiClient:
         url_endpoint = f"{ENDPOINT_CONSUMABLES}?did={self._did}"
         body = self._base_body()
         result = await self._post(url_endpoint, body)
-        return result.get("data", result)
+        data = result.get("data", result)
+        if not isinstance(data, list) or any(
+            not isinstance(item, dict) for item in data
+        ):
+            raise MovaApiError("Unexpected consumables response format")
+        return data
