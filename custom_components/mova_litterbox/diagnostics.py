@@ -23,6 +23,7 @@ DEVICE_INFO_TO_REDACT = {
     "email",
     "id",
     "mac",
+    "masterUid",
     "name",
     "nickName",
     "password",
