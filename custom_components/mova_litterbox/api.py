@@ -56,6 +56,7 @@ class MovaApiClient:
         self._uid: str | None = None
         self._did: str | None = None
         self._request_id = 0
+        self._last_property_results: list[dict[str, Any]] = []
 
     @property
     def uid(self) -> str | None:
@@ -76,6 +77,10 @@ class MovaApiClient:
     @property
     def refresh_token_value(self) -> str | None:
         return self._refresh_token_value
+
+    @property
+    def last_property_results(self) -> list[dict[str, Any]]:
+        return [result.copy() for result in self._last_property_results]
 
     @staticmethod
     def _hash_password(password: str) -> str:
@@ -317,9 +322,18 @@ class MovaApiClient:
             result_params = result_data
         else:
             result_params = []
+        self._last_property_results = []
         for prop in result_params:
             key = (prop.get("siid"), prop.get("piid"))
             properties[key] = prop.get("value")
+            self._last_property_results.append(
+                {
+                    "siid": key[0],
+                    "piid": key[1],
+                    "code": prop.get("code"),
+                    "value": prop.get("value"),
+                }
+            )
         return properties
 
     async def set_property(self, siid: int, piid: int, value: Any) -> dict[str, Any]:

@@ -31,6 +31,10 @@ Reverse-engineered from the MOVAhome Android app.
 - Deodorizing spray duration (seconds)
 - Switches: soft stool mode, DND mode, child mode, key light, key tone, auto air purification, deodorizing auto spray
 
+## Diagnostics
+
+Home Assistant's **Download diagnostics** includes the device model and firmware, queried property values and result codes, and field/type schemas for pet, visit, and consumable responses. Credentials and personal payload values are omitted or redacted; device identifiers, serial numbers, custom names, pet identifiers, and the DND schedule are masked.
+
 ## Installation
 
 ### HACS (recommended)
