@@ -405,11 +405,21 @@ class MovaApiClient:
         result = await self._post(ENDPOINT_VISIT_DETAIL, body)
         data = result.get("data", result)
         if isinstance(data, dict):
-            return data.get(
+            details = data.get(
                 "toiletDetailInfoRespList",
                 data.get("records", data.get("list", [])),
             )
-        return data if isinstance(data, list) else []
+        else:
+            details = data
+        if not isinstance(details, list):
+            raise MovaApiError("Unexpected visit details response format")
+
+        visit_details: list[dict[str, Any]] = []
+        for item in details:
+            if not isinstance(item, dict):
+                raise MovaApiError("Unexpected visit details response format")
+            visit_details.append(item)
+        return visit_details
 
     async def get_consumables(self) -> list[dict[str, Any]]:
         url_endpoint = f"{ENDPOINT_CONSUMABLES}?did={self._did}"

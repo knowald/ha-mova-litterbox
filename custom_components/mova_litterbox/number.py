@@ -1,6 +1,3 @@
-import logging
-from typing import Any
-
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
@@ -13,14 +10,13 @@ from .const import CONF_DID
 from .coordinator import MovaLitterboxCoordinator
 from .entity import MovaBaseEntity
 
-_LOGGER = logging.getLogger(__name__)
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
+    del hass
     coordinator: MovaLitterboxCoordinator = entry.runtime_data
     did = entry.data[CONF_DID]
 
