@@ -56,6 +56,7 @@ class MovaApiClient:
         self._uid: str | None = None
         self._did: str | None = None
         self._request_id = 0
+        self._last_property_results: list[dict[str, Any]] = []
 
     @property
     def uid(self) -> str | None:
@@ -76,6 +77,10 @@ class MovaApiClient:
     @property
     def refresh_token_value(self) -> str | None:
         return self._refresh_token_value
+
+    @property
+    def last_property_results(self) -> list[dict[str, Any]]:
+        return [result.copy() for result in self._last_property_results]
 
     @staticmethod
     def _hash_password(password: str) -> str:
@@ -317,9 +322,18 @@ class MovaApiClient:
             result_params = result_data
         else:
             result_params = []
+        self._last_property_results = []
         for prop in result_params:
             key = (prop.get("siid"), prop.get("piid"))
             properties[key] = prop.get("value")
+            self._last_property_results.append(
+                {
+                    "siid": key[0],
+                    "piid": key[1],
+                    "code": prop.get("code"),
+                    "value": prop.get("value"),
+                }
+            )
         return properties
 
     async def set_property(self, siid: int, piid: int, value: Any) -> dict[str, Any]:
@@ -353,11 +367,17 @@ class MovaApiClient:
         date: format "YYYY/MM/DD"
         timezone: e.g. "Europe/Warsaw"
         """
+        did, uid = self._did, self._uid
+        if not did or not uid:
+            raise MovaApiError(
+                "Device and user IDs are required to fetch the visit summary"
+            )
+
         params = {
             "date": date,
             "zone": timezone,
-            "did": self._did,
-            "uid": self._uid,
+            "did": did,
+            "uid": uid,
         }
         result = await self._get(ENDPOINT_VISIT_SUMMARY, params)
         return result.get("data", result)
@@ -385,14 +405,29 @@ class MovaApiClient:
         result = await self._post(ENDPOINT_VISIT_DETAIL, body)
         data = result.get("data", result)
         if isinstance(data, dict):
-            return data.get(
+            details = data.get(
                 "toiletDetailInfoRespList",
                 data.get("records", data.get("list", [])),
             )
-        return data if isinstance(data, list) else []
+        else:
+            details = data
+        if not isinstance(details, list):
+            raise MovaApiError("Unexpected visit details response format")
+
+        visit_details: list[dict[str, Any]] = []
+        for item in details:
+            if not isinstance(item, dict):
+                raise MovaApiError("Unexpected visit details response format")
+            visit_details.append(item)
+        return visit_details
 
     async def get_consumables(self) -> list[dict[str, Any]]:
         url_endpoint = f"{ENDPOINT_CONSUMABLES}?did={self._did}"
         body = self._base_body()
         result = await self._post(url_endpoint, body)
-        return result.get("data", result)
+        data = result.get("data", result)
+        if not isinstance(data, list) or any(
+            not isinstance(item, dict) for item in data
+        ):
+            raise MovaApiError("Unexpected consumables response format")
+        return data

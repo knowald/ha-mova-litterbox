@@ -3,7 +3,6 @@ from typing import Any
 
 import aiohttp
 import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -111,6 +110,7 @@ class MovaLitterboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reauth(
         self, entry_data: dict[str, Any]
     ) -> config_entries.ConfigFlowResult:
+        del entry_data
         self._reauth_entry = self.hass.config_entries.async_get_entry(
             self.context["entry_id"]
         )
@@ -174,15 +174,20 @@ class MovaLitterboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         did = device.get("did", "")
         await self.async_set_unique_id(did)
         self._abort_if_unique_id_configured()
+        client = self._client
+        if client is None:
+            raise RuntimeError(
+                "MOVA client must be authenticated before entry creation"
+            )
 
         title = device.get("customName", "MOVA Litter Box")
         data = {
             CONF_EMAIL: self._user_input[CONF_EMAIL],
             CONF_PASSWORD: self._user_input[CONF_PASSWORD],
             CONF_COUNTRY: self._user_input[CONF_COUNTRY],
-            CONF_REGION: self._client.region,
-            CONF_UID: self._client.uid,
+            CONF_REGION: client.region,
+            CONF_UID: client.uid,
             CONF_DID: did,
-            CONF_REFRESH_TOKEN: self._client.refresh_token_value,
+            CONF_REFRESH_TOKEN: client.refresh_token_value,
         }
         return self.async_create_entry(title=title, data=data)

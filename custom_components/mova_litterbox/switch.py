@@ -1,4 +1,3 @@
-import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
@@ -12,14 +11,13 @@ from .const import CONF_DID, PROPERTY_DEFINITIONS, SWITCH_ICONS, SWITCH_PROPERTI
 from .coordinator import MovaLitterboxCoordinator
 from .entity import MovaBaseEntity
 
-_LOGGER = logging.getLogger(__name__)
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
+    del hass
     coordinator: MovaLitterboxCoordinator = entry.runtime_data
     did = entry.data[CONF_DID]
 
@@ -53,6 +51,7 @@ class MovaSettingSwitch(MovaBaseEntity, SwitchEntity):
         return bool(value)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
+        del kwargs
         try:
             await self.coordinator.client.set_property(self._siid, self._piid, 1)
         except MovaAuthError as err:
@@ -62,6 +61,7 @@ class MovaSettingSwitch(MovaBaseEntity, SwitchEntity):
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
+        del kwargs
         try:
             await self.coordinator.client.set_property(self._siid, self._piid, 0)
         except MovaAuthError as err:

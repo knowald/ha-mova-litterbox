@@ -1,5 +1,3 @@
-import logging
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
@@ -13,12 +11,9 @@ from .const import (
     CONF_PASSWORD,
     CONF_REFRESH_TOKEN,
     CONF_REGION,
-    DOMAIN,
     PLATFORMS,
 )
 from .coordinator import MovaLitterboxCoordinator
-
-_LOGGER = logging.getLogger(__name__)
 
 type MovaConfigEntry = ConfigEntry[MovaLitterboxCoordinator]
 

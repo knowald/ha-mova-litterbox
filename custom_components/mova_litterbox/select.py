@@ -1,5 +1,4 @@
 import logging
-from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
@@ -23,6 +22,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
+    del hass
     coordinator: MovaLitterboxCoordinator = entry.runtime_data
     did = entry.data[CONF_DID]
 
@@ -31,7 +31,6 @@ async def async_setup_entry(
 
 class MovaCleaningModeSelect(MovaBaseEntity, SelectEntity):
     _attr_icon = "mdi:broom"
-    _attr_options = list(CLEANING_MODES.values())
 
     def __init__(
         self,
@@ -39,6 +38,7 @@ class MovaCleaningModeSelect(MovaBaseEntity, SelectEntity):
         did: str,
     ) -> None:
         super().__init__(coordinator, did, "cleaning_mode", "Cleaning Mode")
+        self._attr_options = list(CLEANING_MODES.values())
 
     @property
     def current_option(self) -> str | None:
